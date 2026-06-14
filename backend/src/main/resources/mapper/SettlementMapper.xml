@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.research.management.mapper.SettlementMapper">
+    <update id="callSettleProject" statementType="CALLABLE">
+        {CALL sp_settle_project(#{projectId, mode=IN, jdbcType=BIGINT}, #{handlerId, mode=IN, jdbcType=BIGINT})}
+    </update>
+    <select id="selectBudgetSummary" resultType="java.util.Map">
+        SELECT * FROM v_project_budget_summary
+        <where>
+            <if test="projectId != null">AND project_id = #{projectId}</if>
+            <if test="applicantId != null">AND applicant_id = #{applicantId}</if>
+        </where>
+        ORDER BY project_id DESC
+    </select>
+    <select id="selectSettlementList" resultType="java.util.Map">
+        SELECT
+            p.id AS projectId,
+            p.project_name AS projectName,
+            p.status,
+            p.budget_total AS totalBudget,
+            COALESCE(e.total_expense, 0) AS totalExpense,
+            COALESCE(p.budget_total - COALESCE(e.total_expense, 0), 0) AS balance,
+            es.id AS settlementId,
+            es.settlement_date AS settlementDate,
+            es.remark
+        FROM research_project p
+        LEFT JOIN (
+            SELECT project_id, SUM(amount) AS total_expense
+            FROM expense_claim
+            WHERE status IN ('APPROVED', 'PAID')
+            GROUP BY project_id
+        ) e ON p.id = e.project_id
+        LEFT JOIN expense_settlement es ON p.id = es.project_id
+        WHERE p.status IN ('APPROVED', 'SETTLED', 'CLOSED')
+        ORDER BY es.settlement_date DESC, p.id DESC
+    </select>
+</mapper>
